@@ -1,0 +1,18 @@
+@CoffeeShop.Api_HostAddress = http://localhost:5205
+
+GET {{CoffeeShop.Api_HostAddress}}/api/menu
+Accept: application/json
+
+###
+
+POST {{CoffeeShop.Api_HostAddress}}/api/orders
+Content-Type: application/json
+
+{ "menuItemId": 2, "quantity": 3, "isVip": true }
+
+###
+
+GET {{CoffeeShop.Api_HostAddress}}/api/orders/1
+Accept: application/json
+
+###

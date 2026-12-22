@@ -1,0 +1,52 @@
+using CoffeeShop.Api.Data;
+using CoffeeShop.Api.Services;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// 連線字串不寫在程式碼或 appsettings.json，開發時放在 user-secrets（不會進 Git）
+var connectionString = builder.Configuration.GetConnectionString("CoffeeShop");
+if (string.IsNullOrWhiteSpace(connectionString) && !EF.IsDesignTime)
+{
+    throw new InvalidOperationException(
+        "找不到連線字串 ConnectionStrings:CoffeeShop。請用 dotnet user-secrets set 設定。");
+}
+
+builder.Services.AddDbContext<CoffeeShopDbContext>(options => options.UseSqlServer(connectionString));
+
+// Scoped：每個 HTTP request 一個新的 OrderService（和 DbContext 的生命週期一致）
+builder.Services.AddScoped<OrderService>();
+builder.Services.AddSingleton(TimeProvider.System);
+
+builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
+
+var app = builder.Build();
+
+// 放在流水線最前面：後面任何一關丟出沒預期到的例外，都會被它接住，轉成 ProblemDetails 格式的 500
+// 開發環境不加，保留 .NET 自動開啟的詳細錯誤頁面，方便除錯
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler();
+}
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();                       // API 規格：/openapi/v1.json
+    app.UseSwaggerUI(options =>             // 測試用網頁：/swagger
+    {
+        options.SwaggerEndpoint("/openapi/v1.json", "CoffeeShop API v1");
+    });
+}
+
+app.UseHttpsRedirection();
+
+app.UseAuthorization();
+
+app.MapControllers();
+
+app.Run();
+
+// 讓第 4 階段的整合測試（WebApplicationFactory）可以存取這個類別
+public partial class Program;
