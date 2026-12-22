@@ -37,6 +37,12 @@ public class OrderService(CoffeeShopDbContext db, TimeProvider timeProvider)
         return Math.Round(total, 0, MidpointRounding.AwayFromZero);
     }
 
+    /// <summary>
+    /// 數量是否在允許範圍內（1～10 杯）。純判斷、不碰資料庫，抽出來方便單元測試。
+    /// </summary>
+    public static bool IsValidQuantity(int quantity) =>
+        quantity >= MinQuantity && quantity <= MaxQuantity;
+
     public async Task<IReadOnlyList<MenuItemResponse>> GetMenuAsync()
     {
         return await db.MenuItems
@@ -48,7 +54,7 @@ public class OrderService(CoffeeShopDbContext db, TimeProvider timeProvider)
 
     public async Task<CreateOrderResult> CreateOrderAsync(CreateOrderRequest request)
     {
-        if (request.Quantity < MinQuantity || request.Quantity > MaxQuantity)
+        if (!IsValidQuantity(request.Quantity))
         {
             return new CreateOrderResult(
                 CreateOrderStatus.InvalidQuantity,
