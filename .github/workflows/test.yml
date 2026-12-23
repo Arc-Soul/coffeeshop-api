@@ -1,0 +1,27 @@
+# GitHub Actions：每次 push 到 main、或對 main 發 PR 時，自動跑所有測試
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    # GitHub 提供的 Linux 機器，內建 Docker，所以整合測試的 Testcontainers 也能跑
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. 把 repo 的程式碼抓下來
+      - uses: actions/checkout@v5
+
+      # 2. 安裝 .NET 10 SDK
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      # 3. 還原套件 → 編譯 → 跑測試（單元＋整合）
+      - run: dotnet restore
+      - run: dotnet build --no-restore
+      - run: dotnet test --no-build --verbosity normal
