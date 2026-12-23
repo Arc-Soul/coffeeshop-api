@@ -1,7 +1,9 @@
 using CoffeeShop.Api.Data;
 using CoffeeShop.Api.Dtos;
 using CoffeeShop.Api.Models;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 
 namespace CoffeeShop.Api.Services;
 
@@ -18,8 +20,15 @@ public record CreateOrderResult(CreateOrderStatus Status, OrderResponse? Order =
 /// <summary>
 /// 點餐的商業邏輯都放這裡，不寫在 Controller 裡，方便寫單元測試。
 /// </summary>
-public class OrderService(CoffeeShopDbContext db, TimeProvider timeProvider)
+public class OrderService(
+    CoffeeShopDbContext db,
+    TimeProvider timeProvider,
+    IDistributedCache cache,
+    ILogger<OrderService> logger)
 {
+    private const string MenuCacheKey = "menu";
+    private static readonly TimeSpan MenuCacheDuration = TimeSpan.FromMinutes(10);
+
     public const int MinQuantity = 1;
     public const int MaxQuantity = 10;
     public const decimal VipDiscountRate = 0.8m;
@@ -57,13 +66,35 @@ public class OrderService(CoffeeShopDbContext db, TimeProvider timeProvider)
     public static bool IsValidQuantity(int quantity) =>
         quantity >= MinQuantity && quantity <= MaxQuantity;
 
+    /// <summary>
+    /// 取菜單（Cache-Aside）：先查快取 → 沒有才查資料庫 → 存進快取（10 分鐘後過期）。
+    /// 代價：快取期間資料庫改了價格，這裡還是回傳舊的，要等過期。
+    /// </summary>
     public async Task<IReadOnlyList<MenuItemResponse>> GetMenuAsync()
     {
-        return await db.MenuItems
+        // 1. 先查快取
+        var cached = await cache.GetStringAsync(MenuCacheKey);
+        if (cached is not null)
+        {
+            logger.LogInformation("菜單快取命中（hit），不查資料庫");
+            return JsonSerializer.Deserialize<List<MenuItemResponse>>(cached)!;
+        }
+
+        // 2. 快取沒有：查資料庫
+        logger.LogInformation("菜單快取未命中（miss），查資料庫");
+        var menu = await db.MenuItems
             .AsNoTracking()
             .OrderBy(m => m.Id)
             .Select(m => new MenuItemResponse(m.Id, m.Name, m.Price))
             .ToListAsync();
+
+        // 3. 存進快取，下次就不用查資料庫
+        await cache.SetStringAsync(
+            MenuCacheKey,
+            JsonSerializer.Serialize(menu),
+            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = MenuCacheDuration });
+
+        return menu;
     }
 
     public async Task<CreateOrderResult> CreateOrderAsync(CreateOrderRequest request)

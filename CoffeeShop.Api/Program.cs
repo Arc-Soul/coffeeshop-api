@@ -14,6 +14,17 @@ if (string.IsNullOrWhiteSpace(connectionString) && !EF.IsDesignTime)
 
 builder.Services.AddDbContext<CoffeeShopDbContext>(options => options.UseSqlServer(connectionString));
 
+// 快取：有設定 Redis 連線字串就用 Redis；沒有（例如本機 dotnet run）就退回記憶體快取，程式照樣能跑
+var redisConnectionString = builder.Configuration.GetConnectionString("Redis");
+if (!string.IsNullOrWhiteSpace(redisConnectionString))
+{
+    builder.Services.AddStackExchangeRedisCache(options => options.Configuration = redisConnectionString);
+}
+else
+{
+    builder.Services.AddDistributedMemoryCache();
+}
+
 // Scoped：每個 HTTP request 一個新的 OrderService（和 DbContext 的生命週期一致）
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddSingleton(TimeProvider.System);
