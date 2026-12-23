@@ -21,6 +21,9 @@ public class Order
     /// <summary>實際應付金額（已套用 VIP 折扣與捨入規則）。</summary>
     public decimal TotalPrice { get; set; }
 
+    /// <summary>這筆訂單累積的會員點數（只有 VIP，用實付金額每 100 元 1 點）。</summary>
+    public int EarnedPoints { get; set; }
+
     /// <summary>下單時間（UTC）。</summary>
     public DateTime CreatedAt { get; set; }
 }

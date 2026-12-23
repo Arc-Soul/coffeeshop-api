@@ -87,6 +87,9 @@ namespace CoffeeShop.Api.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("EarnedPoints")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsVip")
                         .HasColumnType("bit");
 

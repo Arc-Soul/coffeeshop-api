@@ -15,4 +15,5 @@ public record OrderResponse(
     bool IsVip,
     decimal UnitPrice,
     decimal TotalPrice,
+    int EarnedPoints,
     DateTime CreatedAt);

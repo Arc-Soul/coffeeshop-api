@@ -40,6 +40,24 @@ public class OrdersApiTests(CoffeeShopApiFactory factory) : IClassFixture<Coffee
     }
 
     [Fact]
+    public async Task Vip下單_回傳並儲存點數()
+    {
+        // 拿鐵 3 杯 VIP，實付 288 元 → 2 點
+        var createResponse = await _client.PostAsJsonAsync(
+            "/api/orders", new CreateOrderRequest(MenuItemId: 2, Quantity: 3, IsVip: true));
+        var created = await createResponse.Content.ReadFromJsonAsync<OrderResponse>();
+
+        Assert.NotNull(created);
+        Assert.Equal(2, created.EarnedPoints);
+
+        // 重新查詢：確認點數真的存進資料庫，不只是回應裡算出來
+        var fetched = await _client.GetFromJsonAsync<OrderResponse>($"/api/orders/{created.Id}");
+
+        Assert.NotNull(fetched);
+        Assert.Equal(2, fetched.EarnedPoints);
+    }
+
+    [Fact]
     public async Task 下單超過10杯_回傳400()
     {
         var response = await _client.PostAsJsonAsync(

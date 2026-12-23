@@ -38,6 +38,20 @@ public class OrderService(CoffeeShopDbContext db, TimeProvider timeProvider)
     }
 
     /// <summary>
+    /// 會員點數：只有 VIP 累積；用打折後實付金額，每 100 元 1 點，不足 100 捨去。
+    /// </summary>
+    public static int CalculatePoints(decimal totalPrice, bool isVip)
+    {
+        if (!isVip)
+        {
+            return 0;
+        }
+
+        // Math.Floor：無條件捨去，199 / 100 = 1.99 → 1
+        return (int)Math.Floor(totalPrice / 100m);
+    }
+
+    /// <summary>
     /// 數量是否在允許範圍內（1～10 杯）。純判斷、不碰資料庫，抽出來方便單元測試。
     /// </summary>
     public static bool IsValidQuantity(int quantity) =>
@@ -69,13 +83,17 @@ public class OrderService(CoffeeShopDbContext db, TimeProvider timeProvider)
                 Error: $"找不到品項 Id = {request.MenuItemId}。");
         }
 
+        // 先算實付金額，點數用實付金額來算
+        var totalPrice = CalculateTotal(menuItem.Price, request.Quantity, request.IsVip);
+
         var order = new Order
         {
             MenuItemId = menuItem.Id,
             Quantity = request.Quantity,
             IsVip = request.IsVip,
             UnitPrice = menuItem.Price,
-            TotalPrice = CalculateTotal(menuItem.Price, request.Quantity, request.IsVip),
+            TotalPrice = totalPrice,
+            EarnedPoints = CalculatePoints(totalPrice, request.IsVip),
             CreatedAt = timeProvider.GetUtcNow().UtcDateTime,
         };
 
@@ -92,10 +110,10 @@ public class OrderService(CoffeeShopDbContext db, TimeProvider timeProvider)
             .Where(o => o.Id == id)
             .Select(o => new OrderResponse(
                 o.Id, o.MenuItemId, o.MenuItem.Name, o.Quantity, o.IsVip,
-                o.UnitPrice, o.TotalPrice, o.CreatedAt))
+                o.UnitPrice, o.TotalPrice, o.EarnedPoints, o.CreatedAt))
             .FirstOrDefaultAsync();
     }
 
     private static OrderResponse ToResponse(Order o, string menuItemName) =>
-        new(o.Id, o.MenuItemId, menuItemName, o.Quantity, o.IsVip, o.UnitPrice, o.TotalPrice, o.CreatedAt);
+        new(o.Id, o.MenuItemId, menuItemName, o.Quantity, o.IsVip, o.UnitPrice, o.TotalPrice, o.EarnedPoints, o.CreatedAt);
 }
