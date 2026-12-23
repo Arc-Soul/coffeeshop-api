@@ -18,6 +18,10 @@ services:
       retries: 20
       start_period: 20s
 
+  # 快取：Redis，跟 db 一樣不開 port 給本機，只有 api 連得到
+  redis:
+    image: redis:7.4
+
   # API：用同資料夾的 Dockerfile 建 image
   api:
     build: .
@@ -28,8 +32,12 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       # Server=db：直接用服務名稱當主機名稱，compose 會幫忙解析成 db 容器的 IP
       ConnectionStrings__CoffeeShop: "Server=db,1433;Database=CoffeeShopApi;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+      # Redis：一樣用服務名稱當主機名稱，6379 是 Redis 的預設 port
+      ConnectionStrings__Redis: "redis:6379"
       # 資料庫是全新的，啟動時自動跑 Migration 建表
       Database__MigrateOnStartup: "true"
     depends_on:
       db:
         condition: service_healthy   # 等 db 的 healthcheck 通過才啟動 api
+      redis:
+        condition: service_started   # Redis 啟動很快，開起來就好
