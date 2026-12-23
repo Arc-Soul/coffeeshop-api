@@ -1,0 +1,13 @@
+# 不送進 Docker build 的檔案
+**/bin/
+**/obj/
+.git/
+.vs/
+.vscode/
+.claude/
+CoffeeShop.UnitTests/
+CoffeeShop.IntegrationTests/
+
+# 個人筆記（含練習密碼）和密碼檔，絕對不能進 image
+*.md
+.env

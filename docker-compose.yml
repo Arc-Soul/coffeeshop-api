@@ -1,0 +1,35 @@
+# 一行指令啟動「API＋資料庫」：docker compose up -d
+# 密碼從同資料夾的 .env 讀（.env 不進 Git，格式見 .env.example）
+
+services:
+  # 資料庫：全新的 SQL Server，跟 sqldev 是不同的容器
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?請先建立 .env 並設定 MSSQL_SA_PASSWORD}
+    # 沒有 ports：資料庫不開放給本機，只有同一個 compose 裡的 api 連得到（也不會跟 sqldev 搶 1433）
+    healthcheck:
+      # 每 5 秒試著執行 SELECT 1，成功才算「準備好了」
+      # $$ 代表一個 $：讓容器裡的 shell 去讀環境變數，而不是 compose 先代換
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -b -Q \"SELECT 1\" || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  # API：用同資料夾的 Dockerfile 建 image
+  api:
+    build: .
+    ports:
+      - "8080:8080"   # 本機 8080 → 容器 8080
+    environment:
+      # Development 才有 Swagger；容器裡沒有 user-secrets，連線字串由下面這行提供
+      ASPNETCORE_ENVIRONMENT: Development
+      # Server=db：直接用服務名稱當主機名稱，compose 會幫忙解析成 db 容器的 IP
+      ConnectionStrings__CoffeeShop: "Server=db,1433;Database=CoffeeShopApi;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+      # 資料庫是全新的，啟動時自動跑 Migration 建表
+      Database__MigrateOnStartup: "true"
+    depends_on:
+      db:
+        condition: service_healthy   # 等 db 的 healthcheck 通過才啟動 api

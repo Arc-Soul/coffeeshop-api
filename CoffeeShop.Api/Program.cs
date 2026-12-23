@@ -24,6 +24,14 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+// 只有 docker-compose 會打開這個設定：容器裡的資料庫是全新的，啟動時自動跑 Migration 建表
+// 平常 dotnet run 和測試都不會執行（預設 false）
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    scope.ServiceProvider.GetRequiredService<CoffeeShopDbContext>().Database.Migrate();
+}
+
 // 放在流水線最前面：後面任何一關丟出沒預期到的例外，都會被它接住，轉成 ProblemDetails 格式的 500
 // 開發環境不加，保留 .NET 自動開啟的詳細錯誤頁面，方便除錯
 if (!app.Environment.IsDevelopment())
