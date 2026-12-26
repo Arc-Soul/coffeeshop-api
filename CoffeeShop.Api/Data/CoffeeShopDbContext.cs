@@ -36,6 +36,17 @@ public class CoffeeShopDbContext(DbContextOptions<CoffeeShopDbContext> options) 
                   .WithMany()
                   .HasForeignKey(o => o.MenuItemId)
                   .OnDelete(DeleteBehavior.Restrict);
+
+            // 第 8 階段：依時間區間查訂單用的覆蓋索引
+            // - 鍵是 CreatedAt：能直接跳到那段時間，而且已經照時間排好（ORDER BY 不用再排序）
+            // - INCLUDE 其他欄位：查詢需要的值索引裡都有，不用回主表（Key Lookup）
+            // - 不把 IsVip 放進鍵：API 的 isVip 可以不傳，放第一個會讓「不篩 VIP」的查詢用不到
+            entity.HasIndex(o => o.CreatedAt)
+                  .IncludeProperties(o => new
+                  {
+                      o.MenuItemId, o.Quantity, o.IsVip,
+                      o.UnitPrice, o.TotalPrice, o.EarnedPoints,
+                  });
         });
     }
 }

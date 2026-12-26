@@ -1,6 +1,7 @@
 using CoffeeShop.Api.Dtos;
 using CoffeeShop.Api.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace CoffeeShop.Api.Controllers;
 
@@ -31,6 +32,26 @@ public class OrdersController(OrderService orderService) : ControllerBase
                 Problem(statusCode: StatusCodes.Status404NotFound, detail: result.Error),
             _ => throw new InvalidOperationException($"未處理的狀態：{result.Status}"),
         };
+    }
+
+    /// <summary>
+    /// 依時間區間查訂單（UTC，from 包含、to 不包含），最新的排前面，最多 100 筆。
+    /// 例：/api/orders?from=2025-03-01&amp;to=2025-04-01&amp;isVip=true
+    /// </summary>
+    [HttpGet]
+    [ProducesResponseType<IReadOnlyList<OrderResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SearchOrders(
+        [FromQuery, BindRequired] DateTime from,   // BindRequired：沒傳就自動回 400
+        [FromQuery, BindRequired] DateTime to,
+        [FromQuery] bool? isVip)
+    {
+        if (from >= to)
+        {
+            return Problem(statusCode: StatusCodes.Status400BadRequest, detail: "from 必須早於 to。");
+        }
+
+        return Ok(await orderService.SearchOrdersAsync(from, to, isVip));
     }
 
     /// <summary>查詢訂單。</summary>
