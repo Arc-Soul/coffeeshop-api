@@ -1,0 +1,62 @@
+# 資料庫：對應 docker-compose.yml 的 db 服務
+# 部署前先建 Secret（讀根目錄的 .env，密碼不寫進任何 YAML）：
+#   kubectl create secret generic coffeeshop-secrets --from-env-file=.env
+# 再部署整個資料夾：
+#   kubectl apply -f k8s/
+#
+# 注意：沒有掛 PersistentVolume，Pod 被重開資料就會消失（跟 compose 一樣，練習用）
+
+# ---------- Deployment：怎麼跑、要幾份 ----------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+spec:
+  replicas: 1                     # 資料庫只能 1 份：多份會各有各的資料，不會自動同步
+  selector:
+    matchLabels:
+      app: db                     # 管理貼著 app: db 的 Pod
+  template:                       # Pod 的模板（≈ Prefab）
+    metadata:
+      labels:
+        app: db                   # 貼在 Pod 上的標籤（≈ Tag）
+    spec:
+      containers:
+        - name: db
+          image: mcr.microsoft.com/mssql/server:2022-latest
+          ports:
+            - containerPort: 1433
+          env:
+            - name: ACCEPT_EULA
+              value: "Y"
+            - name: MSSQL_SA_PASSWORD
+              valueFrom:
+                secretKeyRef:     # 密碼從 Secret 拿，這個檔案裡沒有密碼
+                  name: coffeeshop-secrets
+                  key: MSSQL_SA_PASSWORD
+          # 對應 compose 的 healthcheck：SELECT 1 成功才算「準備好了」
+          # 還沒準備好的 Pod，Service 不會把流量轉給它
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -Q "SELECT 1"
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            timeoutSeconds: 5
+
+---
+# ---------- Service：怎麼連 ----------
+# 沒寫 type 就是 ClusterIP：只有叢集內部連得到（對應 compose 沒寫 ports）
+# 名稱叫 db，所以 API 的連線字串 Server=db,1433 照樣能用
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  selector:
+    app: db                       # 轉給貼著 app: db 的 Pod
+  ports:
+    - port: 1433
+      targetPort: 1433

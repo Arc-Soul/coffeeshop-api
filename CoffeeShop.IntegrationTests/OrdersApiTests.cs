@@ -19,6 +19,16 @@ public class OrdersApiTests(CoffeeShopApiFactory factory) : IClassFixture<Coffee
     }
 
     [Fact]
+    public async Task 回應帶有版本號Header_沒設定版本時是dev()
+    {
+        // 版本號在 docker build 時用 --build-arg APP_VERSION=1.1 帶進 image；測試沒有設定，應該是 dev
+        var response = await _client.GetAsync("/api/menu");
+
+        Assert.True(response.Headers.TryGetValues("X-App-Version", out var values), "回應沒有 X-App-Version header");
+        Assert.Equal("dev", Assert.Single(values));
+    }
+
+    [Fact]
     public async Task 下單後查詢_資料一致()
     {
         // 下單：拿鐵（Id 2，120 元）3 杯，VIP

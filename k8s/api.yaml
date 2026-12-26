@@ -1,0 +1,68 @@
+# API：對應 docker-compose.yml 的 api 服務
+# K8s 不會 build image，要先在本機做好：docker build -t coffeeshop-api:1.0 .
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 3                     # 開 3 份：換版本或某一份掛掉時，還有其他份在接客
+                                  # 用 kubectl scale 臨時改也行，但要改這裡才算數（下次 apply 會照檔案）
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: coffeeshop-api:1.1
+          # 本機 build 的 image 不在任何倉庫裡：有就直接用，不要去下載
+          # （tag 用 latest 的話預設會每次去倉庫下載，就會失敗）
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            # 密碼要先定義，下面的連線字串才能用 $(MSSQL_SA_PASSWORD) 引用
+            - name: MSSQL_SA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: coffeeshop-secrets
+                  key: MSSQL_SA_PASSWORD
+            # Development 才有 Swagger
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Development
+            # Server=db：Service 的名稱，coredns 會解析成 db Service 的 IP
+            - name: ConnectionStrings__CoffeeShop
+              value: "Server=db,1433;Database=CoffeeShopApi;User Id=sa;Password=$(MSSQL_SA_PASSWORD);TrustServerCertificate=True"
+            - name: ConnectionStrings__Redis
+              value: "redis:6379"
+            # 資料庫是全新的，啟動時自動跑 Migration（EF Core 9 之後有鎖，多份同時啟動也安全）
+            - name: Database__MigrateOnStartup
+              value: "true"
+          # 查得到菜單（資料庫和 Redis 都通）才算準備好，Service 才會把流量轉過來
+          # 沒有 depends_on：資料庫還沒好時 API 會崩潰重開，直到連得上為止
+          readinessProbe:
+            httpGet:
+              path: /api/menu
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+
+---
+# LoadBalancer：對外開放，Docker Desktop 會對應到 localhost:18080（對應 compose 的 ports）
+# 不用 8080：Windows（Hyper-V／WinNAT）會保留一段 port，8080 落在保留範圍裡就綁不上
+#   查保留範圍：netsh interface ipv4 show excludedportrange protocol=tcp
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  type: LoadBalancer
+  selector:
+    app: api
+  ports:
+    - port: 18080        # 對外（localhost）的 port
+      targetPort: 8080   # Pod 裡 container 的 port，不用改
