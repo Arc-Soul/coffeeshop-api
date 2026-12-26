@@ -59,6 +59,15 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+// 每個回應都加上版本號，滾動更新時看得出這個請求是哪一版處理的
+// 版本號由 Dockerfile 的 APP_VERSION 環境變數提供（docker build --build-arg APP_VERSION=1.1），沒設定就是 dev
+var appVersion = app.Configuration["APP_VERSION"] ?? "dev";
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-App-Version"] = appVersion;
+    await next();
+});
+
 app.UseHttpsRedirection();
 
 app.UseAuthorization();

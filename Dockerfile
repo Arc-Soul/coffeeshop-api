@@ -17,6 +17,11 @@ WORKDIR /app
 # 只從第 1 段拿編譯好的結果，原始碼和 SDK 都不會進到最後的 image
 COPY --from=build /app .
 
+# 版本號：docker build --build-arg APP_VERSION=1.1 傳進來，存成環境變數讓程式讀（回應的 X-App-Version header）
+# ARG 只在 build 時存在，所以要用 ENV 存進 image，執行時才讀得到；沒傳就是 dev
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
+
 # .NET 8 之後的官方 image 預設聽 8080 port
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "CoffeeShop.Api.dll"]
