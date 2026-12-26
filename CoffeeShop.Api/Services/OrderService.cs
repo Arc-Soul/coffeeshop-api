@@ -145,6 +145,35 @@ public class OrderService(
             .FirstOrDefaultAsync();
     }
 
+    /// <summary>依時間區間查訂單最多回傳幾筆（避免一次送出幾千筆 JSON）。</summary>
+    public const int MaxSearchResults = 100;
+
+    /// <summary>
+    /// 依時間區間查訂單：from ≤ CreatedAt &lt; to（半開區間），isVip 為 null 表示不篩選。
+    /// 最新的排前面，最多 <see cref="MaxSearchResults"/> 筆。時間一律是 UTC。
+    /// </summary>
+    public async Task<IReadOnlyList<OrderResponse>> SearchOrdersAsync(DateTime from, DateTime to, bool? isVip)
+    {
+        var query = db.Orders
+            .AsNoTracking()
+            .Where(o => o.CreatedAt >= from && o.CreatedAt < to);
+
+        // 有傳 isVip 才多加一個條件；IQueryable 只是在「組 SQL」，還沒真的查
+        if (isVip is not null)
+        {
+            query = query.Where(o => o.IsVip == isVip);
+        }
+
+        // 到 ToListAsync 才真的送出一句 SQL；o.MenuItem.Name 會變成 JOIN，不會每筆再查一次
+        return await query
+            .OrderByDescending(o => o.CreatedAt)
+            .Take(MaxSearchResults)
+            .Select(o => new OrderResponse(
+                o.Id, o.MenuItemId, o.MenuItem.Name, o.Quantity, o.IsVip,
+                o.UnitPrice, o.TotalPrice, o.EarnedPoints, o.CreatedAt))
+            .ToListAsync();
+    }
+
     private static OrderResponse ToResponse(Order o, string menuItemName) =>
         new(o.Id, o.MenuItemId, menuItemName, o.Quantity, o.IsVip, o.UnitPrice, o.TotalPrice, o.EarnedPoints, o.CreatedAt);
 }

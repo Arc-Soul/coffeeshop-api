@@ -109,6 +109,10 @@ namespace CoffeeShop.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAt");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CreatedAt"), new[] { "MenuItemId", "Quantity", "IsVip", "UnitPrice", "TotalPrice", "EarnedPoints" });
+
                     b.HasIndex("MenuItemId");
 
                     b.ToTable("Orders");

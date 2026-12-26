@@ -82,4 +82,55 @@ public class OrdersApiTests(CoffeeShopApiFactory factory) : IClassFixture<Coffee
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    // ===== 第 8 階段：依時間區間查訂單 =====
+
+    /// <summary>時間一律用 UTC、不帶時區字尾，避免本機（+8）和 CI（UTC）解讀不同。</summary>
+    private static string Utc(DateTime time) => time.ToString("yyyy-MM-ddTHH:mm:ss");
+
+    [Fact]
+    public async Task 依時間區間查VIP訂單_只回傳區間內的VIP訂單()
+    {
+        // 先下兩筆：一筆 VIP、一筆非 VIP（時間都是「現在」）
+        var vip = await (await _client.PostAsJsonAsync(
+            "/api/orders", new CreateOrderRequest(MenuItemId: 1, Quantity: 1, IsVip: true)))
+            .Content.ReadFromJsonAsync<OrderResponse>();
+        var normal = await (await _client.PostAsJsonAsync(
+            "/api/orders", new CreateOrderRequest(MenuItemId: 1, Quantity: 1, IsVip: false)))
+            .Content.ReadFromJsonAsync<OrderResponse>();
+        Assert.NotNull(vip);
+        Assert.NotNull(normal);
+
+        // 查「前後 1 小時」的 VIP 訂單
+        var now = DateTime.UtcNow;
+        var result = await _client.GetFromJsonAsync<List<OrderResponse>>(
+            $"/api/orders?from={Utc(now.AddHours(-1))}&to={Utc(now.AddHours(1))}&isVip=true");
+
+        // 同一個類別的其他測試也會下單，所以不比總數，只檢查：有 VIP 那筆、沒有非 VIP 那筆、全部都是 VIP
+        Assert.NotNull(result);
+        Assert.Contains(result, o => o.Id == vip.Id);
+        Assert.DoesNotContain(result, o => o.Id == normal.Id);
+        Assert.All(result, o => Assert.True(o.IsVip));
+    }
+
+    [Fact]
+    public async Task 依時間區間查訂單_區間內沒有訂單_回傳空清單()
+    {
+        var result = await _client.GetFromJsonAsync<List<OrderResponse>>(
+            "/api/orders?from=2000-01-01T00:00:00&to=2000-02-01T00:00:00");
+
+        Assert.NotNull(result);
+        Assert.Empty(result);
+    }
+
+    [Theory]
+    [InlineData("/api/orders?from=2025-04-01T00:00:00&to=2025-03-01T00:00:00")] // from 晚於 to
+    [InlineData("/api/orders?from=2025-03-01T00:00:00&to=2025-03-01T00:00:00")] // from 等於 to
+    [InlineData("/api/orders?from=2025-03-01T00:00:00")]                        // 少了 to
+    public async Task 依時間區間查訂單_參數不合理_回傳400(string url)
+    {
+        var response = await _client.GetAsync(url);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }
